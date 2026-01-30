@@ -17,6 +17,8 @@ public class Builder : MonoBehaviour
     private BuildPieceSO _selectedBuildPiece;
     private List<SocketCompatibility> _cachedGhostSockets;
     private List<SocketCompatibility> _cachedTargetSockets;
+    private Renderer[] _cachedGhostRenderers;
+    private Bounds _cachedGhostBounds;
     private Collider _lastHitCollider;
     private SocketCompatibility _currentSocket;
     private bool _isSnappedToSocket;
@@ -111,6 +113,7 @@ public class Builder : MonoBehaviour
             _isBuildingMode = true;
             _ghostObject = ObjectPooler.Instance.GetPooledObject(_selectedBuildPiece.piecePrefab);
             _ghostObject.SetActive(true);
+            UpdateGhostObjectCacheRenderers();
             GetGhostObjectSockets(); 
             _ghostObject.gameObject.GetComponentInChildren<Collider>().enabled = false;
         }
@@ -149,6 +152,7 @@ public class Builder : MonoBehaviour
                 if (_ghostObject != null)
                 {
                     _ghostObject.SetActive(true);
+                    UpdateGhostObjectCacheRenderers();
                     GetGhostObjectSockets();
                     _ghostObject.gameObject.GetComponentInChildren<Collider>().enabled = false;
                 }
@@ -211,20 +215,37 @@ public class Builder : MonoBehaviour
     private bool CanBuild()
     {
         if (_ghostObject == null) return false;
-        Bounds ghostBounds = new Bounds(GetCenterOfGhostObject(), _ghostObject.transform.localScale);
-        Vector3 detectionBoxSize = ghostBounds.extents * 0.9f;
-        return !Physics.CheckBox(ghostBounds.center, detectionBoxSize, _ghostObject.transform.rotation, buildableLayerMask);
+        Vector3 detectionBoxSize = _cachedGhostBounds.extents * 0.9f;
+        return !Physics.CheckBox(GetCenterOfGhostObject(), detectionBoxSize, _ghostObject.transform.rotation, buildableLayerMask);
     }
     
     private Vector3 GetCenterOfGhostObject()
     {
-        Renderer[] renderers = _ghostObject.GetComponentsInChildren<Renderer>();
-        Bounds combinedBounds = new Bounds(_ghostObject.transform.position, Vector3.zero);
-        foreach (Renderer renderer in renderers)
+        CalculateGhostObjectBounds();
+        return _cachedGhostBounds.center;
+    }
+    
+    private void UpdateGhostObjectCacheRenderers()
+    {
+        if (_ghostObject == null)
         {
-            combinedBounds.Encapsulate(renderer.bounds);
+            return;
         }
-        return combinedBounds.center;
+        _cachedGhostRenderers = _ghostObject.GetComponentsInChildren<Renderer>();
+        CalculateGhostObjectBounds();
+    }
+    
+    private void CalculateGhostObjectBounds()
+    {
+        if (_ghostObject == null)
+        {
+            return;
+        }
+        _cachedGhostBounds = new Bounds(_ghostObject.transform.position, Vector3.zero);
+        foreach (Renderer renderer in _cachedGhostRenderers)
+        {
+            _cachedGhostBounds.Encapsulate(renderer.bounds);
+        }
     }
     private void GhostObjectSnapToGrid(Vector3 mouseWorldPosition)
     {

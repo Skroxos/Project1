@@ -1,45 +1,39 @@
 using System;
+using Unity.VisualScripting;
 using UnityEngine;
 
 public class InputHandler : MonoBehaviour
 {
    [SerializeField] private GameObject inventoryUI;
    [SerializeField] private Camera playerCamera;
-
+   [SerializeField] private InputReader inputReader;
+   
+   
    private void Start()
+   {
+       
+        inputReader.InteractEvent += OnInteract;
+        inputReader.EnterInventoryEvent += OnEnterInventory;
+        inputReader.ExitInventoryEvent += OnExitInventory;
+         inventoryUI.SetActive(false);
+   }
+
+   private void OnExitInventory()
    {
          inventoryUI.SetActive(false);
    }
 
-   private void Update()
+   private void OnEnterInventory()
    {
-       if (Input.GetKeyDown(KeyCode.I))
-       {
-              inventoryUI.SetActive(!inventoryUI.activeSelf);
-       }
-
-       if (Input.GetKeyDown(KeyCode.Space))
-       {
-           ShootRaycast();
-       }
-       if (Input.GetKeyDown(KeyCode.E))
-       {
-           TryToInteract();
-       }
+         inventoryUI.SetActive(true);
    }
 
-   private void ShootRaycast()
+   private void OnInteract()
    {
-      
-         if (Physics.Raycast(transform.position, transform.forward, out RaycastHit hitInfo, 100f))
-         {
-              IDamagable damagable = hitInfo.collider.GetComponent<IDamagable>();
-              if (damagable != null)
-              {
-                damagable.TakeDamage(10);
-              }
-         }
+       TryToInteract();
    }
+   
+   
 
    private void TryToInteract()
    {

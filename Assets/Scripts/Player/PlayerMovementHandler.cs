@@ -6,45 +6,65 @@ public class PlayerMovementHandler : MonoBehaviour
     [SerializeField] private Camera playerCamera;
     [SerializeField] private float mouseSensitivity = 100f;
     [SerializeField] private float verticalLookLimit = 80f;
+    [SerializeField] private InputReader _inputReader;
 
+    private Vector3 _moveDirection;
+    private Vector2 _lookDirection;
     [SerializeField] private CharacterController characterController;
     private float xRotation = 0f;
 
     void Start()
     {
-        // Cursor.lockState = CursorLockMode.Locked;
-        // Cursor.visible = false;
+       _inputReader.MoveEvent += OnMove;
+       _inputReader.LookEvent += OnLook;
+    }
+
+    private void OnLook(Vector2 obj)
+    {
+        HandleLook(obj);
+        _lookDirection = obj;
+    }
+
+    private void OnMove(Vector3 obj)
+    {
+        _moveDirection = obj;
     }
 
     void Update()
     {
         HandleMovement();
-        HandleLook();
     }
 
     private void HandleMovement()
     {
-        float horizontalInput = Input.GetAxis("Horizontal");
-        float verticalInput = Input.GetAxis("Vertical");
-
-        // Vypočítá směr pohybu na základě natočení hráče (transform)
-        Vector3 moveDirection = transform.forward * verticalInput + transform.right * horizontalInput;
-
-        // Normalizuje vektor, aby se zabránilo rychlejšímu pohybu po diagonále
-        characterController.Move(moveDirection.normalized * playerSpeed * Time.deltaTime);
+        Vector3 forward = playerCamera.transform.forward;
+        Vector3 right = playerCamera.transform.right;
+        
+        forward.y = 0f;
+        right.y = 0f;
+        forward.Normalize();
+        right.Normalize();
+        
+        Vector3 moveDirection = (forward * _moveDirection.z + right * _moveDirection.x);
+        
+        moveDirection.y = _moveDirection.y;
+        
+        characterController.Move(moveDirection * playerSpeed * Time.deltaTime);
     }
-
-    private void HandleLook()
+    
+    private void HandleLook(Vector2 lookInput)
     {
-        float mouseX = Input.GetAxis("Mouse X") * mouseSensitivity * Time.deltaTime;
-        float mouseY = Input.GetAxis("Mouse Y") * mouseSensitivity * Time.deltaTime;
+        float mouseX = lookInput.x * mouseSensitivity * Time.deltaTime;
+        float mouseY = lookInput.y * mouseSensitivity * Time.deltaTime;
 
-        // Vertikální rotace (nahoru/dolů)
+       
         xRotation -= mouseY;
         xRotation = Mathf.Clamp(xRotation, -verticalLookLimit, verticalLookLimit);
         playerCamera.transform.localRotation = Quaternion.Euler(xRotation, 0f, 0f);
 
-        // Horizontální rotace (doleva/doprava)
+        
         transform.Rotate(Vector3.up * mouseX);
     }
+
+    
 }

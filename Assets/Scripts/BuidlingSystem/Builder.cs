@@ -3,6 +3,7 @@ using UnityEngine;
 
 public class Builder : MonoBehaviour
 {
+    // switch to SO Confing
     private WorldGrid _worldGrid;
     [SerializeField] private LayerMask groundLayerMask;
     [SerializeField] private BuildPieceSO[] availableBuildPieces;
@@ -10,7 +11,7 @@ public class Builder : MonoBehaviour
     [SerializeField] private float gridSnapThreshold;
     [SerializeField] private Camera cam;
     [SerializeField] private InputReader inputReader;
-
+    
     private bool _isBuildingMode;
     private GameObject _ghostObject;
     private Quaternion _rotation = Quaternion.identity;
@@ -178,6 +179,7 @@ public class Builder : MonoBehaviour
 
    
 
+    // put in an interface later 
 
     private void CheckForSocketConnections()
     {

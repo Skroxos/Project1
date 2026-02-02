@@ -7,15 +7,24 @@ using System;
 public class InputReader : ScriptableObject, MyAction.IGameplayActions,
     MyAction.IBuildingActions, MyAction.IBaseActions, MyAction.IInventoryActions
 {
+    // Base Events
     public event Action<Vector3> MoveEvent;
     public event Action<Vector2> LookEvent;
+   
+    // Gameplay Events
     public event Action InteractEvent;
     public event Action EnterBuildingModeEvent;
-    public event Action ExitBuildingModeEvent;
-    public event Action<int> SelectBuildPieceEvent;
     public event Action EnterInventoryEvent;
-    public event Action ExitInventoryEvent;
+    
+    // Building Events
+    public event Action ExitBuildingModeEvent;
     public event Action BuildEvent;
+    public event Action<int> SelectBuildPieceEvent;
+    
+    // Inventory Events
+    public event Action ExitInventoryEvent;
+    
+    
     private MyAction _inputActions;
     
     private void OnEnable()
@@ -44,14 +53,13 @@ public class InputReader : ScriptableObject, MyAction.IGameplayActions,
     {
        _inputActions.Building.Enable();
        _inputActions.Gameplay.Disable();
-       _inputActions.Inventory.Disable();
+       
          
     }
     private void ExitBuildingMode()
     {
         _inputActions.Building.Disable();
         _inputActions.Gameplay.Enable();
-        _inputActions.Inventory.Enable();
     }
     
     private void EnterInventory()

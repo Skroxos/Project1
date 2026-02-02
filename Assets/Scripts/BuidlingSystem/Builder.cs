@@ -9,6 +9,7 @@ public class Builder : MonoBehaviour
     [SerializeField] private LayerMask buildableLayerMask;
     [SerializeField] private float gridSnapThreshold;
     [SerializeField] private Camera cam;
+    [SerializeField] private InputReader inputReader;
 
     private bool _isBuildingMode;
     private GameObject _ghostObject;
@@ -17,6 +18,8 @@ public class Builder : MonoBehaviour
     private BuildPieceSO _selectedBuildPiece;
     private List<SocketCompatibility> _cachedGhostSockets;
     private List<SocketCompatibility> _cachedTargetSockets;
+    private Renderer[] _cachedGhostRenderers;
+    private Bounds _cachedGhostBounds;
     private Collider _lastHitCollider;
     private SocketCompatibility _currentSocket;
     private bool _isSnappedToSocket;
@@ -24,9 +27,14 @@ public class Builder : MonoBehaviour
     [SerializeField] private int width = 1;
     [SerializeField] private int height = 1;
     [SerializeField] private float cellSize = 1f;
+    private const int ROTATION_STEP = 90;
 
     private void Start()
     {
+        inputReader.EnterBuildingModeEvent += EnterBuildingMode;
+        inputReader.ExitBuildingModeEvent += ExitBuildingMode;
+        inputReader.SelectBuildPieceEvent += SelectBuildPiece;
+        inputReader.BuildEvent += BuildBuildPieceAt;
         Vector3 originPosition = new Vector3(width * cellSize / 2 * -1, 0, height * cellSize / 2 * -1);
         Cursor.lockState = CursorLockMode.Locked;
         _worldGrid = new WorldGrid(width, height, cellSize, originPosition);
@@ -34,22 +42,63 @@ public class Builder : MonoBehaviour
         _selectedBuildPiece = availableBuildPieces[0];
     }
 
-    private void Update()
+   
+    private void SelectBuildPiece(int obj)
+    {
+        if (obj >= 0 && obj < availableBuildPieces.Length)
+        {
+            _selectedBuildPiece = availableBuildPieces[obj];
+            if (_isBuildingMode)
+            {
+                if (_ghostObject != null)
+                {
+                    _ghostObject.SetActive(false);
+                    _ghostObject = null;
+                }
+                _ghostObject = ObjectPooler.Instance.GetPooledObject(_selectedBuildPiece.piecePrefab);
+                _ghostObject.SetActive(true);
+                UpdateGhostObjectCacheRenderers();
+                GetGhostObjectSockets();
+                _ghostObject.gameObject.GetComponentInChildren<Collider>().enabled = false;
+            }
+        }
+        
+    }
+
+    private void ExitBuildingMode()
+    {
+        ExitBuildMode();
+    }
+
+    private void EnterBuildingMode()
     {
         EnterBuildMode();
+    }
+
+    private void BuildBuildPieceAt()
+    {
+        Build();
+    }
+
+
+    private void Update()
+    {
         if (_isBuildingMode)
         {
             Vector3 mouseWorldPosition = GetMouseWorldPosition();
             GhostObjectSnapToGrid(mouseWorldPosition);
             RotateGhostObject();
-            SelectBuildPiece();
             CheckForSocketConnections();
-            if (Input.GetMouseButtonDown(0) && CanBuild())
-            {
-                BuildBuildPieceAt(_ghostObject.transform.position);
-            }
         }
 
+    }
+
+    private void Build()
+    {
+        if (CanBuild())
+        {
+            BuildBuildPieceAt(_ghostObject.transform.position);
+        }
     }
 
     private Vector3 GetMouseWorldPosition()
@@ -101,19 +150,12 @@ public class Builder : MonoBehaviour
 
     private void EnterBuildMode()
     {
-        if (Input.GetKeyDown(KeyCode.B))
-        {
-            if (_isBuildingMode)
-            {
-                ExitBuildMode();
-                return;
-            }
             _isBuildingMode = true;
             _ghostObject = ObjectPooler.Instance.GetPooledObject(_selectedBuildPiece.piecePrefab);
             _ghostObject.SetActive(true);
+            UpdateGhostObjectCacheRenderers();
             GetGhostObjectSockets(); 
             _ghostObject.gameObject.GetComponentInChildren<Collider>().enabled = false;
-        }
     }
 
     private void ExitBuildMode()
@@ -130,31 +172,11 @@ public class Builder : MonoBehaviour
     {
         if (Input.GetKeyDown(KeyCode.R))
         {
-            _rotation *= Quaternion.Euler(0, 90, 0);
+            _rotation *= Quaternion.Euler(0, ROTATION_STEP, 0);
         }
     }
 
-    private void SelectBuildPiece()
-    {
-        for (int i = 0; i < availableBuildPieces.Length; i++)
-        {
-            if (Input.GetKeyDown(KeyCode.Alpha1 + i))
-            {
-                _selectedBuildPiece = availableBuildPieces[i];
-                if (_ghostObject != null)
-                {
-                    _ghostObject.SetActive(false);
-                }
-                _ghostObject = ObjectPooler.Instance.GetPooledObject(_selectedBuildPiece.piecePrefab);
-                if (_ghostObject != null)
-                {
-                    _ghostObject.SetActive(true);
-                    GetGhostObjectSockets();
-                    _ghostObject.gameObject.GetComponentInChildren<Collider>().enabled = false;
-                }
-            }
-        }
-    }
+   
 
 
     private void CheckForSocketConnections()
@@ -211,20 +233,37 @@ public class Builder : MonoBehaviour
     private bool CanBuild()
     {
         if (_ghostObject == null) return false;
-        Bounds ghostBounds = new Bounds(GetCenterOfGhostObject(), _ghostObject.transform.localScale);
-        Vector3 detectionBoxSize = ghostBounds.extents * 0.9f;
-        return !Physics.CheckBox(ghostBounds.center, detectionBoxSize, _ghostObject.transform.rotation, buildableLayerMask);
+        Vector3 detectionBoxSize = _cachedGhostBounds.extents * 0.9f;
+        return !Physics.CheckBox(GetCenterOfGhostObject(), detectionBoxSize, _ghostObject.transform.rotation, buildableLayerMask);
     }
     
     private Vector3 GetCenterOfGhostObject()
     {
-        Renderer[] renderers = _ghostObject.GetComponentsInChildren<Renderer>();
-        Bounds combinedBounds = new Bounds(_ghostObject.transform.position, Vector3.zero);
-        foreach (Renderer renderer in renderers)
+        CalculateGhostObjectBounds();
+        return _cachedGhostBounds.center;
+    }
+    
+    private void UpdateGhostObjectCacheRenderers()
+    {
+        if (_ghostObject == null)
         {
-            combinedBounds.Encapsulate(renderer.bounds);
+            return;
         }
-        return combinedBounds.center;
+        _cachedGhostRenderers = _ghostObject.GetComponentsInChildren<Renderer>();
+        CalculateGhostObjectBounds();
+    }
+    
+    private void CalculateGhostObjectBounds()
+    {
+        if (_ghostObject == null)
+        {
+            return;
+        }
+        _cachedGhostBounds = new Bounds(_ghostObject.transform.position, Vector3.zero);
+        foreach (Renderer renderer in _cachedGhostRenderers)
+        {
+            _cachedGhostBounds.Encapsulate(renderer.bounds);
+        }
     }
     private void GhostObjectSnapToGrid(Vector3 mouseWorldPosition)
     {

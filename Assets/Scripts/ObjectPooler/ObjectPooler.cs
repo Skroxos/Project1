@@ -6,7 +6,7 @@ public class ObjectPooler : MonoBehaviour
     public static ObjectPooler Instance;
     public List<GameObject> objectsToPool;
     public int amountToPool;
-    private Dictionary<string, List<GameObject>> _poolDictionary;
+    private Dictionary<int, List<GameObject>> _poolDictionary;
 
     private void Awake()
     {
@@ -27,7 +27,7 @@ public class ObjectPooler : MonoBehaviour
 
     public void InitializePool()
     {
-        _poolDictionary = new Dictionary<string, List<GameObject>>();
+        _poolDictionary = new Dictionary<int, List<GameObject>>();
 
         foreach (GameObject obj in objectsToPool)
         {
@@ -40,28 +40,29 @@ public class ObjectPooler : MonoBehaviour
                 objectPool.Add(pooledObj);
             }
 
-            _poolDictionary.Add(obj.name, objectPool);
+            _poolDictionary.Add(obj.GetInstanceID(), objectPool);
         }
     }
 
     public GameObject GetPooledObject(GameObject prefab)
     {
-        if (_poolDictionary != null && _poolDictionary.ContainsKey(prefab.name))
+        int id = prefab.GetInstanceID();
+        if (_poolDictionary != null && _poolDictionary.ContainsKey(id))
         {
-            foreach (GameObject obj in _poolDictionary[prefab.name])
+            List<GameObject> pool = _poolDictionary[id];
+            foreach (GameObject obj in pool)
             {
                 if (!obj.activeInHierarchy)
                 {
                     return obj;
                 }
-                if (obj == _poolDictionary[prefab.name][_poolDictionary[prefab.name].Count - 1])
-                {
-                    GameObject newObj = Instantiate(prefab);
-                    newObj.SetActive(false);
-                    _poolDictionary[prefab.name].Add(newObj);
-                    return newObj;
-                }
             }
+
+            // Expand pool if no inactive object found
+            GameObject newObj = Instantiate(prefab);
+            newObj.SetActive(false);
+            pool.Add(newObj);
+            return newObj;
         }
         
         return null;
